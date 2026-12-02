@@ -10,6 +10,7 @@ import time
 import unittest
 
 from config.aggregation import (
+    BOWED_BLINK_THRESHOLD,
     BOWED_EYES_PITCH,
     DROWSY_MIN_RUN_SEC,
     NOD_CLOSING_MAX_SEC,
@@ -252,11 +253,12 @@ class PersonSegmenterTest(unittest.TestCase):
 class BowedEyesTest(unittest.TestCase):
     """노트를 내려다보면 얼굴은 잡혀도 눈이 감긴 것처럼 작아진다. 숙인 프레임은 감김으로 세지 않는다."""
 
-    def run_slot(self, pitch_rel: float) -> dict:
+    def run_slot(self, pitch_rel: float, blink: float | None = None) -> dict:
         p = CvPipeline(T0, BASE, pitch_baseline=-5.0)
         msgs = []
+        extra = {} if blink is None else {"blink": blink}
         for i in range(SLOT_SECONDS * FPS):
-            msgs += p.add_frame(T0 + i / FPS, 0.05, pitch=-5.0 + pitch_rel, face_y=0.75)  # 10초 내내 눈이 작음
+            msgs += p.add_frame(T0 + i / FPS, 0.05, pitch=-5.0 + pitch_rel, face_y=0.75, **extra)  # 10초 내내 눈이 작음
         msgs += p.finish()
         return msgs[-1]
 
@@ -270,6 +272,23 @@ class BowedEyesTest(unittest.TestCase):
         msg = self.run_slot(BOWED_EYES_PITCH - 5)
         self.assertTrue(msg["slot"]["drowsy"])
         self.assertGreaterEqual(msg["slot"]["closed_run_max"], DROWSY_MIN_RUN_SEC)
+
+    def test_closed_eyes_while_bowed_is_drowsy(self):
+        # 얼굴이 보이는 채 숙여서 조는 것: 눈 감김 점수가 높으면 숙였어도 감김
+        msg = self.run_slot(BOWED_EYES_PITCH + 5, blink=BOWED_BLINK_THRESHOLD + 0.3)
+        self.assertTrue(msg["slot"]["drowsy"])
+        self.assertGreaterEqual(msg["slot"]["closed_run_max"], DROWSY_MIN_RUN_SEC)
+
+    def test_open_eyes_while_bowed_by_blink_score_is_not_drowsy(self):
+        # 필기: EAR은 작지만 눈 감김 점수가 낮으면 감김이 아니다
+        msg = self.run_slot(BOWED_EYES_PITCH + 5, blink=BOWED_BLINK_THRESHOLD - 0.3)
+        self.assertFalse(msg["slot"]["drowsy"])
+        self.assertEqual(msg["slot"]["closed_run_max"], 0)
+
+    def test_blink_score_ignored_while_upright(self):
+        # 고개를 든 채면 지금처럼 EAR로 판단한다 (눈 감김 점수가 낮아도 EAR이 작으면 감김)
+        msg = self.run_slot(BOWED_EYES_PITCH - 5, blink=0.0)
+        self.assertTrue(msg["slot"]["drowsy"])
 
     def test_without_pitch_baseline_same_as_before(self):
         p = CvPipeline(T0, BASE)  # 캘리브레이션 각도가 없으면 각도를 볼 수 없어 예전처럼 판정

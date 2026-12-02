@@ -75,10 +75,13 @@ class FrameObservation:
     pitch: float | None = None    # 고개 각도 (+가 숙임), 얼굴이 있을 때
     face_y: float | None = None   # 얼굴 중심 높이 (0 위 ~ 1 아래), 얼굴이 있을 때
     person: float | None = None   # 사람 영역 비율 (0~1), 세션 중 얼굴을 놓쳤을 때
+    blink: float | None = None    # 눈 감김 점수 (0~1), 얼굴이 있을 때
+    yaw: float | None = None      # 좌우 고개 각도, 얼굴이 있을 때 (캘리브레이션에서만 씀)
 
     def extras(self) -> dict[str, float]:
         """None이 아닌 추가 값만. 예전 형식(ear만 받는) 캘리브레이터·파이프라인과도 호출이 맞도록."""
-        return {k: v for k, v in (("pitch", self.pitch), ("face_y", self.face_y), ("person", self.person))
+        return {k: v for k, v in (("pitch", self.pitch), ("face_y", self.face_y), ("person", self.person),
+                                             ("blink", self.blink))
                 if v is not None}
 
 
@@ -157,7 +160,7 @@ class WebcamEarSource:
         self.prepare()
         face = self._detector.detect_face(frame)
         if face is not None:
-            return FrameObservation(compute_ear(face.points), face.pitch, face.face_y)
+            return FrameObservation(compute_ear(face.points), face.pitch, face.face_y, blink=face.blink, yaw=face.yaw)
         if not with_person:
             return FrameObservation(None)
         return FrameObservation(None, person=self._person.ratio(frame))
@@ -523,12 +526,16 @@ class CameraThread(threading.Thread):
 
     def _on_frame(self, ts: float, obs: FrameObservation) -> None:
         if self._calib is not None:
-            self._calib.add_frame(ts, obs.ear, **({"pitch": obs.pitch} if obs.pitch is not None else {}))
+            angles = {k: v for k, v in (("pitch", obs.pitch), ("yaw", obs.yaw)) if v is not None}
+            self._calib.add_frame(ts, obs.ear, **angles)
             if self._calib.done:
                 self._pitch_baseline = getattr(self._calib, "pitch_baseline", None)
                 raw = self._calib.finish()
-                logger.info("캘리브레이션 측정 끝 (시도 %s): ear_baseline=%.3f, 얼굴 비율 %.2f",
-                            self._calib_attempt, raw["ear_baseline"], raw["face_detected_ratio"])
+                frontal = getattr(self._calib, "frontal_ratio", None)
+                logger.info("캘리브레이션 측정 끝 (시도 %s): ear_baseline=%.3f, 얼굴 비율 %.2f, 정면 비율 %s, 평소 고개 각도 %s",
+                            self._calib_attempt, raw["ear_baseline"], raw["face_detected_ratio"],
+                            "-" if frontal is None else f"{frontal:.2f}",
+                            "-" if self._pitch_baseline is None else f"{self._pitch_baseline:.1f}°")
                 self.link.events.put({"type": CALIBRATION_RAW, "calib_id": self._calib_id,
                                       "attempt": self._calib_attempt, "raw": raw})
                 self._calib = None

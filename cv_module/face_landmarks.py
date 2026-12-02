@@ -24,6 +24,8 @@ class FaceResult:
     points: list[Point]
     pitch: float | None
     face_y: float
+    yaw: float | None = None    # 좌우 고개 각도 (캘리브레이션 정면 확인용)
+    blink: float | None = None  # 눈 감김 점수 0~1 (blendshape eyeBlink 평균). 숙인 프레임의 감김 판정용
 
 
 class FaceLandmarkDetector:
@@ -39,6 +41,7 @@ class FaceLandmarkDetector:
             running_mode=vision.RunningMode.VIDEO,
             num_faces=1,
             output_facial_transformation_matrixes=True,  # 고개 각도 (CV-06). 추가 비용은 거의 없다
+            output_face_blendshapes=True,  # 눈 감김 점수 (숙인 채 조는 것, CV-06)
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
         self._last_ts_ms = -1
@@ -49,7 +52,7 @@ class FaceLandmarkDetector:
 
     def detect_face(self, frame_bgr) -> FaceResult | None:
         """랜드마크 픽셀 좌표 + 고개 각도 + 얼굴 높이. 얼굴이 없으면 None."""
-        from cv_module.head_pose import head_angles
+        from cv_module.head_pose import eye_blink_score, head_angles
 
         h, w = frame_bgr.shape[:2]
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
@@ -68,10 +71,14 @@ class FaceLandmarkDetector:
         landmarks = result.face_landmarks[0]
         ys = [lm.y for lm in landmarks]
         matrices = result.facial_transformation_matrixes
+        shapes = getattr(result, "face_blendshapes", None)
+        angles = head_angles(matrices[0]) if matrices else None
         return FaceResult(
             points=[(lm.x * w, lm.y * h) for lm in landmarks],
-            pitch=head_angles(matrices[0])[0] if matrices else None,
+            pitch=angles[0] if angles else None,
             face_y=(min(ys) + max(ys)) / 2,
+            yaw=angles[1] if angles else None,
+            blink=eye_blink_score(shapes[0]) if shapes else None,
         )
 
     def close(self) -> None:

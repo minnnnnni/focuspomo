@@ -19,6 +19,20 @@ import math
 from typing import Sequence
 
 
+def eye_blink_score(blendshapes: Sequence[object]) -> float | None:
+    """MediaPipe blendshape 목록 → eyeBlinkLeft/Right 점수 평균 (0 뜸 ~ 1 감음). 둘 다 없으면 None."""
+    scores = [float(c.score) for c in blendshapes
+              if getattr(c, "category_name", None) in ("eyeBlinkLeft", "eyeBlinkRight")]
+    return sum(scores) / len(scores) if scores else None
+
+
+def is_frontal(pitch: float | None, yaw: float | None, max_pitch_deg: float, max_yaw_deg: float) -> bool:
+    """캘리브레이션용. 위아래·좌우 각도가 모두 범위 안이면 정면. 각도를 모르면(None) 그 축은 통과."""
+    if pitch is not None and abs(pitch) > max_pitch_deg:
+        return False
+    return yaw is None or abs(yaw) <= max_yaw_deg
+
+
 def head_angles(matrix: Sequence[Sequence[float]]) -> tuple[float, float, float]:
     """4×4(또는 3×3) 얼굴 변환 행렬 → (pitch, yaw, roll) 도. pitch는 숙이면 +."""
     r = [[float(matrix[i][j]) for j in range(3)] for i in range(3)]

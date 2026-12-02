@@ -45,7 +45,7 @@ START_MESSAGE = f"화면 중앙을 {CALIBRATION_SEC}초간 응시해 주세요"
 RETRY_MESSAGE = f"화면 중앙을 {CALIBRATION_SEC}초간 한 번 더 응시해 주세요"
 WAITING_MESSAGE = "측정 결과를 확인하고 있어요"
 DETAIL_TEXT = "개인 눈 크기 기준값(EAR Baseline)을 측정하고 있습니다.\n자연스러운 눈 깜빡임과 평소 작업 자세를 유지해 주세요."
-RETRY_NOTICE = "얼굴이 잘 보이지 않았어요. 카메라에 얼굴이 보이게 앉아 주세요."
+RETRY_NOTICE = "얼굴이 잘 보이지 않았어요. 고개를 들고 화면 정면을 봐 주세요."
 DIAL_CAPTION = "시선 집중"
 CANCEL_TEXT = "캘리브레이션 취소"
 
