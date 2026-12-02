@@ -143,3 +143,51 @@ class AnalyzeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EyeBlinkScoreTest(unittest.TestCase):
+    def test_average_of_both_eyes(self):
+        from types import SimpleNamespace as C
+
+        from cv_module.head_pose import eye_blink_score
+
+        shapes = [C(category_name="browDownLeft", score=0.9), C(category_name="eyeBlinkLeft", score=0.8),
+                  C(category_name="eyeBlinkRight", score=0.6)]
+        self.assertAlmostEqual(eye_blink_score(shapes), 0.7)
+        self.assertIsNone(eye_blink_score([C(category_name="jawOpen", score=0.5)]))
+
+
+class FrontalCalibrationTest(unittest.TestCase):
+    """캘리브레이션: pitch 15°·yaw 20° 이내 프레임만 정면, 정면이 70% 미만이면 ear_baseline=0 (재측정)."""
+
+    def calibrate(self, frames):
+        from config.aggregation import CALIBRATION_SEC
+        from cv_module.calibration import Calibrator
+
+        c = Calibrator(0.0)
+        n = len(frames)
+        for i, (ear, pitch, yaw) in enumerate(frames):
+            c.add_frame(i * CALIBRATION_SEC / n, ear, pitch, yaw)
+        c.add_frame(CALIBRATION_SEC, None)
+        return c, c.finish()
+
+    def test_uses_only_frontal_frames(self):
+        frames = [(0.30, 5.0, 0.0)] * 8 + [(0.15, 25.0, 0.0)] * 2  # 2프레임은 아래를 봄
+        c, raw = self.calibrate(frames)
+        self.assertAlmostEqual(raw["ear_baseline"], 0.30)
+        self.assertAlmostEqual(c.pitch_baseline, 5.0)
+        self.assertAlmostEqual(c.frontal_ratio, 0.8)
+
+    def test_side_glance_is_not_frontal(self):
+        frames = [(0.30, 0.0, 0.0)] * 8 + [(0.20, 0.0, 30.0)] * 2
+        _, raw = self.calibrate(frames)
+        self.assertAlmostEqual(raw["ear_baseline"], 0.30)
+
+    def test_mostly_looking_down_fails(self):
+        frames = [(0.30, 0.0, 0.0)] * 6 + [(0.15, 25.0, 0.0)] * 4  # 정면 60%
+        _, raw = self.calibrate(frames)
+        self.assertEqual(raw["ear_baseline"], 0.0)  # core.calibration이 실패로 보고 다시 측정
+
+    def test_without_angles_same_as_before(self):
+        _, raw = self.calibrate([(0.30, None, None)] * 10)
+        self.assertAlmostEqual(raw["ear_baseline"], 0.30)

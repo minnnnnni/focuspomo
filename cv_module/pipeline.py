@@ -52,8 +52,10 @@ class CvPipeline:
         return self._tracker.run
 
     def add_frame(self, timestamp: float, ear: float | None, *, pitch: float | None = None,
-                  face_y: float | None = None, person: float | None = None) -> list[CvSlotMessage]:
-        return self._feed(self._seconds.add_frame(timestamp, ear, pitch=pitch, face_y=face_y, person=person))
+                  face_y: float | None = None, person: float | None = None,
+                  blink: float | None = None) -> list[CvSlotMessage]:
+        return self._feed(self._seconds.add_frame(timestamp, ear, pitch=pitch, face_y=face_y, person=person,
+                                                  blink=blink))
 
     def finish(self) -> list[CvSlotMessage]:
         # 세션 종료 시 호출. 남은 1초와 마지막 슬롯을 마무리한 뒤, 소급 판정으로 바뀐 슬롯을 다시 보낸다.

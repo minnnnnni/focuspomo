@@ -94,7 +94,8 @@ LLM 응답에 위 세 값 외의 라벨이 오면 `unknown`으로 처리한다 (
 | `ended_at` | `float` | 캘리브레이션 종료 시각 (= `session_start`) |
 | `fallback_used` | `bool` | 캘리브레이션 실패로 직전 세션 기준값을 썼는지 |
 
-실패 규칙: `face_detected_ratio` < `CALIBRATION_MIN_FACE_RATIO`이면 응시를 한 번 더 요청한다. 다시 실패하면 직전 세션의 `ear_baseline`을 쓰고 `fallback_used=True`로 둔다. 직전 값도 없으면 세션을 시작하지 않고 캘리브레이션을 다시 요구한다.
+정면 필터: 위아래 `CALIBRATION_MAX_PITCH_DEG`·좌우 `CALIBRATION_MAX_YAW_DEG` 이내 프레임만 `ear_baseline`과 평소 고개 각도에 쓰고, 정면 비율이 `CALIBRATION_MIN_FRONTAL_RATIO` 미만이면 `ear_baseline=0`(실패)으로 돌려준다.
+실패 규칙: `face_detected_ratio` < `CALIBRATION_MIN_FACE_RATIO`이거나 `ear_baseline`이 0이면 응시를 한 번 더 요청한다. 다시 실패하면 직전 세션의 `ear_baseline`을 쓰고 `fallback_used=True`로 둔다. 직전 값도 없으면 세션을 시작하지 않고 캘리브레이션을 다시 요구한다.
 
 ### 1. CvSecond — CV 1초 요약 (CV 스레드 내부, 1초마다)
 
@@ -102,7 +103,7 @@ LLM 응답에 위 세 값 외의 라벨이 오면 `unknown`으로 처리한다 (
 | --- | --- | --- |
 | `timestamp` | `float` | 해당 1초 구간의 시작 시각 |
 | `face_present` | `bool` | 1초 동안 처리한 프레임의 과반에서 얼굴 검출 |
-| `eyes_closed` | `bool` | 이 1초 동안 처리한 프레임이 모두 '감김'이었음. 얼굴 없으면 `False`. v6: 평소보다 `BOWED_EYES_PITCH`(10°) 이상 숙인 프레임은 아래를 보는 것이라 감김으로 세지 않는다 |
+| `eyes_closed` | `bool` | 이 1초 동안 처리한 프레임이 모두 '감김'이었음. 얼굴 없으면 `False`. v6: 평소보다 `BOWED_EYES_PITCH`(10°) 이상 숙인 프레임은 EAR 대신 눈 감김 점수(eyeBlink)가 `BOWED_BLINK_THRESHOLD`(0.5) 이상일 때만 감김 |
 | `blink_count` | `int` | 이 1초에 끝난 감김 중 길이가 `BLINK_MAX_SEC` 이하인 것의 수. 얼굴 없으면 0 |
 | `ear_mean` | `float \| None` | 1초 평균 EAR (디버깅용). 얼굴 없으면 `None` |
 | `gaze_off_screen` | `bool \| None` | 예약 필드. 미구현 동안 항상 `None` |
@@ -132,6 +133,11 @@ LLM 응답에 위 세 값 외의 라벨이 오면 `unknown`으로 처리한다 (
 | --- | --- | --- |
 | `CALIBRATION_SEC` | 5 | 캘리브레이션 응시 시간(초) |
 | `CALIBRATION_MIN_FACE_RATIO` | 0.7 | 캘리브레이션 성공 최소 얼굴 검출 비율 |
+| `CALIBRATION_MAX_PITCH_DEG` | 15 | 캘리브레이션 중 위아래 고개 각도가 이 이내인 프레임만 정면 |
+| `CALIBRATION_MAX_YAW_DEG` | 20 | 캘리브레이션 중 좌우 고개 각도가 이 이내인 프레임만 정면 |
+| `CALIBRATION_MIN_FRONTAL_RATIO` | 0.7 | 얼굴 프레임 중 정면 비율이 이 미만이면 측정 실패 (`ear_baseline=0`) |
+| `BOWED_EYES_PITCH` | 10 | 평소보다 이 각도 이상 숙이면 EAR 대신 눈 감김 점수로 감김 판정 |
+| `BOWED_BLINK_THRESHOLD` | 0.5 | 숙인 프레임에서 눈 감김 점수가 이 이상이면 감김 |
 | `CLOSURE_THRESHOLD` | 0.4 | 기준 대비 이만큼 넘게 감기면 '감김' (EAR이 기준의 60% 미만) |
 | `BLINK_MAX_SEC` | 0.5 | 이하로 끝난 감김 = 깜빡임 |
 | `DROWSY_MIN_RUN_SEC` | 4 | `eyes_closed=True`가 이만큼 연속되면 졸음 (정수, 초) |

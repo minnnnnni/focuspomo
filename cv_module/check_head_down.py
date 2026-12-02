@@ -99,11 +99,12 @@ def calibrate(cap, source: WebcamEarSource, window: str) -> Calibrator | None:
             continue
         now = time.time()
         obs = source.observe(frame)
-        calib.add_frame(now, obs.ear, obs.pitch)
+        calib.add_frame(now, obs.ear, obs.pitch, obs.yaw)
         if calib.done:
             if calib.face_detected_ratio >= CALIBRATION_MIN_FACE_RATIO and calib.finish()["ear_baseline"] > 0:
                 return calib
-            print(f"  얼굴 검출 {calib.face_detected_ratio:.0%} — 다시 {CALIBRATION_SEC}초 화면을 봐 주세요.")
+            print(f"  얼굴 검출 {calib.face_detected_ratio:.0%}, 정면 {calib.frontal_ratio:.0%}"
+                  f" — 고개를 들고 다시 {CALIBRATION_SEC}초 화면 정면을 봐 주세요.")
             calib = Calibrator(now)
             continue
         put(frame, f"CALIBRATING - look at the screen ({CALIBRATION_SEC - (now - calib.started_at):.1f}s)", 0, YELLOW, 0.7)
